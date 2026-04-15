@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Исходный код 4 (Final)</title>
+    <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-firestore-compat.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+
+    <style>
+        :root { 
+            --accent: #d9c5b2; 
+            --text: #f4f1ea;
+            --danger: rgba(156, 74, 68, 0.8);
+            --btn-blue: rgba(74, 109, 95, 0.7);
+            --glass-bg: rgba(255, 255, 255, 0.07);
+            --glass-border: rgba(255, 255, 255, 0.1);
+        }
+
+        body { 
+            background: linear-gradient(135deg, #1b2b24 0%, #0a0f0d 100%);
+            background-attachment: fixed;
+            color: var(--text); 
+            font-family: 'Inter', sans-serif; 
+            margin: 0; padding: 20px;
+            min-height: 100vh;
+        }
+
+        h1, h2, h3, h4 { font-family: 'DM Serif Display', serif; color: var(--accent); font-weight: 400; }
+        #tourney-app { max-width: 1100px; margin: 0 auto; }
+
+        .header { padding: 40px 0; border-bottom: 1px solid var(--glass-border); margin-bottom: 30px; display: flex; justify-content: space-between; align-items: center; }
+
+        .glass-panel { 
+            background: var(--glass-bg); 
+            backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+            border-radius: 28px; padding: 30px; margin-bottom: 20px;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+            border: 1px solid var(--glass-border);
+        }
+
+        .tourney-item { cursor: pointer; transition: 0.3s; display: flex; justify-content: space-between; align-items: center; }
+        .tourney-item:hover { background: rgba(255, 255, 255, 0.12); transform: translateY(-3px); }
+
+        .btn { padding: 12px 25px; border-radius: 50px; border: none; cursor: pointer; font-weight: 600; transition: 0.3s; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; }
+        .btn-main { background: var(--accent); color: #1b2b24; }
+        .btn-blue { background: var(--btn-blue); color: white; }
+        .btn-danger { background: var(--danger); color: white; }
+        .btn:hover { opacity: 0.9; transform: translateY(-2px); }
+
+        input, select { background: rgba(0,0,0,0.3); border: 1px solid var(--glass-border); padding: 14px; border-radius: 15px; color: white; margin-bottom: 15px; width: 100%; box-sizing: border-box; outline: none; }
+
+        /* СЕТКА ТУРНИРА */
+        .bracket-container { display: flex; gap: 50px; overflow-x: auto; padding: 40px 10px; align-items: flex-start; }
+        .round { display: flex; flex-direction: column; justify-content: space-around; min-width: 260px; height: 100%; }
+        .round h4 { text-align: center; text-transform: uppercase; letter-spacing: 2px; font-size: 14px; margin-bottom: 20px; opacity: 0.7; }
+        
+      /* Обновленный вид матча в сетке */
+.match { 
+    background: var(--glass-bg); /* Тот же фон, что у списка турниров */
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--glass-border);
+    padding: 8px;
+    border-radius: 20px;
+    margin: 15px 0;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+    transition: transform 0.2s ease;
+}
+
+.match:hover {
+    border-color: rgba(255, 255, 255, 0.2);
+    transform: scale(1.02);
+}
+
+
+.match-team { 
+    padding: 12px 15px; 
+    cursor: pointer; 
+    border-radius: 12px; 
+    transition: all 0.3s;
+    font-family: 'Inter', sans-serif; /* Более чистый шрифт для имен */
+    font-size: 15px; 
+    color: rgba(255, 255, 255, 0.8);
+    display: flex; 
+    justify-content: space-between; 
+    align-items: center;
+}
+
+/* Эффект матовой плашки для победителя */
+.winner-cell { 
+    color: var(--accent) !important; 
+    background: rgba(217, 197, 178, 0.12) !important;
+    font-weight: 600;
+    box-shadow: inset 0 0 10px rgba(217, 197, 178, 0.05);
+}
+
+.round h4 {
+    background: rgba(255,255,255,0.05);
+    padding: 8px;
+    border-radius: 10px;
+    font-size: 12px;
+    margin-bottom: 30px;
+}
+        .match-divider { height: 1px; background: linear-gradient(90deg, transparent, var(--glass-border), transparent); margin: 0 10px; }
+
+        .player-slot { background: rgba(255,255,255,0.03); margin: 10px 0; padding: 12px 18px; border-radius: 18px; display: flex; justify-content: space-between; align-items: center; border: 1px solid rgba(255,255,255,0.05); }
+        .my-slot { border: 1px solid var(--accent); background: rgba(217,197,178,0.1); }
+
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); backdrop-filter: blur(8px); display: flex; align-items: center; justify-content: center; z-index: 1000; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+<div id="tourney-app">
+    <div class="header">
+        <h1>Турниры по КС2</h1>
+        <div id="auth-area">
+            <button id="login-btn" class="btn btn-main" onclick="login()">Войти</button>
+            <div id="user-display"></div>
+        </div>
+    </div>
+
+    <div class="content">
+        <div id="profile-modal" class="modal-overlay hidden">
+            <div class="glass-panel" style="width: 320px; text-align: center;">
+                <h3>Ваш профиль</h3>
+                <p style="font-size: 12px; opacity: 0.6; margin-bottom: 20px;" id="user-email-info"></p>
+                <input type="text" id="edit-nickname" placeholder="Ваш ник">
+                <div style="display: flex; flex-direction: column; gap: 10px;">
+                    <div style="display: flex; gap: 10px;">
+                        <button class="btn btn-main" style="flex:1" onclick="saveNickname()">Сохранить</button>
+                        <button class="btn btn-blue" onclick="toggleProfile(false)">Закрыть</button>
+                    </div>
+                    <button class="btn btn-danger" style="margin-top: 10px;" onclick="logout()">Выйти из аккаунта</button>
+                </div>
+            </div>
+        </div>
+
+       <div id="edit-tourney-modal" class="modal-overlay hidden">
+    <div class="glass-panel" style="width: 400px; max-height: 80vh; overflow-y: auto;">
+        <h3>Настройки турнира</h3>
+        
+        <label>Название</label>
+        <input type="text" id="edit-t-name">
+        
+        <label>Дата завершения</label>
+        <input type="date" id="edit-t-expiry">
+        
+        <label>Количество команд</label>
+        <select id="edit-t-count" onchange="refreshEditTeamsUI()">
+            <option value="2">2 команды</option>
+            <option value="4">4 команды</option>
+            <option value="8">8 команд</option>
+            <option value="16">16 команд</option>
+        </select>
+
+        <label style="margin-top:15px; display:block;">Список команд</label>
+        <div id="edit-teams-container" style="display: flex; flex-direction: column; gap: 8px;"></div>
+        
+        <div style="display: flex; gap: 10px; margin-top: 20px;">
+            <button class="btn btn-main" style="flex:1" onclick="saveTourneyChanges()">Применить</button>
+            <button class="btn btn-blue" onclick="toggleEditTourney(false)">Закрыть</button>
+        </div>
+    </div>
+</div>
+        <div id="selection-section" class="hidden">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 25px;">
+                <h2>События</h2>
+                <div id="admin-tools">
+                    <button id="superadmin-btn" class="btn btn-blue hidden" onclick="showUserManagement()" style="margin-right:10px;">👥</button>
+                    <button id="create-btn" class="btn btn-main hidden" onclick="toggleCreatePanel()">+ Создать</button>
+                </div>
+            </div>
+            
+            <div id="create-panel" class="glass-panel hidden">
+                <input type="text" id="new-t-name" placeholder="Название турнира">
+                <input type="date" id="new-t-expiry">
+                <div style="display:flex; gap:10px;">
+                    <select id="new-t-count" onchange="genTeamInputs()">
+    <option value="2">2 команды (Финал)</option>
+    <option value="4">4 команды (Полуфинал)</option>
+    <option value="8">8 команд (1/4 Финала)</option>
+    <option value="16">16 команд (1/8 Финала)</option>
+</select>
+                    <select id="new-p-count"><option value="1">1x1</option><option value="2">2x2</option><option value="5">5x5</option></select>
+                </div>
+                <div id="team-names-inputs" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px;"></div>
+                <button class="btn btn-main" style="width:100%; margin-top:15px;" onclick="processCreate()">Создать</button>
+            </div>
+            <div id="all-tournaments"></div>
+        </div>
+
+        <div id="view-section" class="hidden">
+            <button class="btn btn-blue" onclick="showMainList()">← Назад</button>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin: 30px 0;">
+                <h2 id="display-t-name"></h2>
+                <div id="tourney-admin-btns" class="hidden" style="display:flex; gap:10px;">
+                    <button class="btn btn-blue" onclick="toggleEditTourney(true)">⚙️ Настройки</button>
+                    <button class="btn btn-main" id="start-btn" onclick="startTournament()">🚀 Старт</button>
+                    <button class="btn btn-danger" onclick="deleteCurrentTourney()">Удалить</button>
+                </div>
+            </div>
+            <div id="teams-list" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px;"></div>
+            <div id="bracket-view" class="bracket-container hidden"></div>
+        </div>
+
+<div id="final-results" class="hidden" style="margin-top: 40px;">
+    <h2 style="text-align: center; margin-bottom: 20px;">🏆 Итоги турнира</h2>
+    <div id="leaderboard-content" class="glass-panel" style="padding: 20px;">
+        </div>
+</div>
+
+        <div id="user-management" class="glass-panel hidden">
+            <button class="btn btn-blue" onclick="showMainList()">← Назад</button>
+            <h3>Роли пользователей</h3>
+            <div id="users-list"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- Конфигурация Firebase ---
+    const firebaseConfig = {
+        apiKey: "AIzaSyC0O-_uY9Pccv_LI8ZapUTNr5wUV0fazqY",
+        authDomain: "go2hell-tournaments.firebaseapp.com",
+        projectId: "go2hell-tournaments",
+        storageBucket: "go2hell-tournaments.firebasestorage.app",
+        messagingSenderId: "44248047797",
+        appId: "1:44248047797:web:f587a05aa385498f075efc"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth(), db = firebase.firestore();
+    const SUPER_ADMIN = "pvllife.kz@gmail.com";
+    let myNickname = "", myEmail = "", currentTid = null, movingPlayer = null;
+
+    function login() { auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()); }
+
+    // --- ФУНКЦИЯ ВЫХОДА ---
+    function logout() {
+        auth.signOut().then(() => {
+            location.reload(); // Перезагружаем страницу после выхода
+        });
+    }
+
+    auth.onAuthStateChanged(async (user) => {
+        // Показываем основной список всем в любом случае
+        showMainList();
+        
+        if (user) {
+            myEmail = user.email;
+            const userDoc = await db.collection("users").doc(user.uid).get();
+            
+            if (userDoc.exists) {
+                const data = userDoc.data();
+                myNickname = data.nickname;
+                document.getElementById('login-btn').classList.add('hidden');
+                document.getElementById('user-display').innerHTML = `<div class="btn btn-blue" onclick="toggleProfile(true)">👤 ${myNickname}</div>`;
+                
+                // Проверка прав админа
+                if(myEmail === SUPER_ADMIN) document.getElementById('superadmin-btn').classList.remove('hidden');
+                if(data.role === 'admin' || myEmail === SUPER_ADMIN) document.getElementById('create-btn').classList.remove('hidden');
+            } else {
+                const nick = prompt("Придумайте ник:");
+                if(nick) {
+                    await db.collection("users").doc(user.uid).set({ nickname: nick, email: myEmail, role: 'player' });
+                    location.reload();
+                }
+            }
+        } else {
+            // Если гость
+            myEmail = "";
+            myNickname = "";
+            document.getElementById('login-btn').classList.remove('hidden');
+            document.getElementById('user-display').innerHTML = "";
+            document.getElementById('superadmin-btn').classList.add('hidden');
+            document.getElementById('create-btn').classList.add('hidden');
+        }
+    });
+
+    // --- Логика турниров ---
+    function toggleCreatePanel() {
+        const p = document.getElementById('create-panel');
+        p.classList.toggle('hidden');
+        if(!p.classList.contains('hidden')) genTeamInputs();
+    }
+
+    function genTeamInputs() {
+        const count = document.getElementById('new-t-count').value;
+        let h = "";
+        for(let i=1; i<=count; i++) h += `<input type="text" class="new-team-name" placeholder="Команда ${i}" value="Команда ${i}">`;
+        document.getElementById('team-names-inputs').innerHTML = h;
+    }
+
+// --- ИСПРАВЛЕННЫЙ БЛОК ЛОГИКИ ОТОБРАЖЕНИЯ ---
+
+function openTourney(id) {
+    currentTid = id;
+    // Скрываем все секции, показываем только просмотр турнира
+    document.querySelectorAll('.content > div').forEach(d => d.classList.add('hidden'));
+    const viewSection = document.getElementById('view-section');
+    viewSection.classList.remove('hidden');
+
+    db.collection("tournaments").doc(id).onSnapshot(doc => {
+        const t = doc.data(); 
+        if(!t) return;
+
+        document.getElementById('display-t-name').innerText = t.name;
+        
+        // Проверка прав (админ турнира или супер-админ)
+        const canM = (myEmail === t.admin || myEmail === SUPER_ADMIN);
+        document.getElementById('tourney-admin-btns').classList.toggle('hidden', !canM);
+        
+        // Кнопка старта видна только если статус active
+        document.getElementById('start-btn').classList.toggle('hidden', t.status !== 'active');
+
+        if(t.status === 'active') { 
+            renderTeams(t); 
+            document.getElementById('teams-list').classList.remove('hidden'); 
+            document.getElementById('bracket-view').classList.add('hidden');
+            document.getElementById('final-results').classList.add('hidden'); // Скрываем итоги
+        } else { 
+            renderBracket(t); 
+            document.getElementById('teams-list').classList.add('hidden'); 
+            document.getElementById('bracket-view').classList.remove('hidden');
+            // Проверяем и выводим таблицу лидеров, если турнир начат/завершен
+            updateLeaderboard(t);
+        }
+    });
+}
+
+function updateLeaderboard(t) {
+    const b = t.bracket;
+    if (!b) return;
+
+    const rounds = Object.keys(b).map(Number);
+    const lastRoundIdx = Math.max(...rounds);
+    const lastRound = b[lastRoundIdx];
+    
+    // Если в последнем раунде хотя бы один матч не сыгран - не показываем итоги
+    const isFinished = lastRound.every(m => m.win !== null);
+    if (!isFinished) {
+        document.getElementById('final-results').classList.add('hidden');
+        return;
+    }
+
+    let results = [];
+
+    // Логика зависит от количества матчей в последнем раунде
+    // Если 4 команды -> 2 матча (Финал, 3 место)
+    // Если 8 команд -> 4 матча (Финал, 3 место, 5 место, 7 место)
+    
+    lastRound.forEach((m, i) => {
+        const winner = m.win === 1 ? m.t1 : m.t2;
+        const loser = m.win === 1 ? m.t2 : m.t1;
+
+        // i - это индекс матча.
+        // Матч 0: всегда Финал (1 и 2 место)
+        // Матч 1: всегда за 3 место (3 и 4 место)
+        // Матч 2: всегда за 5 место (5 и 6 место)
+        // Матч 3: всегда за 7 место (7 и 8 место)
+
+        // Формула места: i=0 -> 1, i=1 -> 3, i=2 -> 5...
+        const placeWinner = (i * 2) + 1; 
+        const placeLoser = (i * 2) + 2;
+
+        results.push({ pos: placeWinner, name: winner });
+        results.push({ pos: placeLoser, name: loser });
+    });
+
+    results.sort((a, b) => a.pos - b.pos);
+
+    let h = `<table style="width:100%; text-align:left; border-collapse: collapse;">`;
+    results.forEach(res => {
+        const color = res.pos === 1 ? '#FFD700' : res.pos === 2 ? '#C0C0C0' : res.pos === 3 ? '#CD7F32' : 'var(--text)';
+        const weight = res.pos <= 3 ? 'bold' : 'normal';
+        
+        h += `
+        <tr style="border-bottom: 1px solid rgba(255,255,255,0.1);">
+            <td style="padding:15px; width: 50px; color: ${color}; font-weight: ${weight}; font-size: 1.2em;">
+                ${res.pos}
+            </td>
+            <td style="padding:15px;">${res.name}</td>
+        </tr>`;
+    });
+    h += `</table>`;
+
+    document.getElementById('leaderboard-content').innerHTML = h;
+    document.getElementById('final-results').classList.remove('hidden');
+}
+
+    async function processCreate() {
+        const name = document.getElementById('new-t-name').value;
+        const exp = document.getElementById('new-t-expiry').value;
+        const pCount = parseInt(document.getElementById('new-p-count').value);
+        const teamInputs = document.querySelectorAll('.new-team-name');
+        if(!name || !exp) return alert("Заполните название и дату");
+        const teams = {};
+        teamInputs.forEach((inp, i) => { teams[i] = { name: inp.value, players: Array(pCount).fill(null) }; });
+        await db.collection("tournaments").add({ name, expiryDate: exp, admin: myEmail, status: 'active', teams, createdAt: firebase.firestore.FieldValue.serverTimestamp() });
+        toggleCreatePanel();
+    }
+
+// Глобальная переменная для хранения текущего состояния редактируемых команд
+let editTeamsCache = {}; 
+let editPlayersCount = 1; // Сколько игроков в команде (1x1, 5x5)
+
+async function toggleEditTourney(show) {
+    if(show) {
+        const t = (await db.collection("tournaments").doc(currentTid).get()).data();
+        
+        document.getElementById('edit-t-name').value = t.name;
+        document.getElementById('edit-t-expiry').value = t.expiryDate;
+        
+        // Определяем текущее количество команд
+        const currentCount = Object.keys(t.teams).length;
+        document.getElementById('edit-t-count').value = currentCount;
+        
+        // Определяем режим (1x1, 2x2...) по первой команде, чтобы новые слоты создавались правильными
+        if(t.teams["0"] && t.teams["0"].players) {
+            editPlayersCount = t.teams["0"].players.length;
+        }
+
+        // Сохраняем текущие данные в кэш, чтобы не потерять при переключении селекта
+        editTeamsCache = JSON.parse(JSON.stringify(t.teams)); // Глубокая копия
+        
+        refreshEditTeamsUI();
+        document.getElementById('edit-tourney-modal').classList.remove('hidden');
+    } else { 
+        document.getElementById('edit-tourney-modal').classList.add('hidden'); 
+    }
+}
+
+// Эта функция перерисовывает инпуты при открытии окна или смене числа команд
+function refreshEditTeamsUI() {
+    const count = parseInt(document.getElementById('edit-t-count').value);
+    const container = document.getElementById('edit-teams-container');
+    
+    // Сначала сохраним то, что админ уже ввел в инпуты прямо сейчас (если меняет число туда-сюда)
+    const inputs = document.querySelectorAll('.edit-team-input');
+    inputs.forEach(inp => {
+        const key = inp.dataset.key;
+        if(editTeamsCache[key]) {
+            editTeamsCache[key].name = inp.value;
+        }
+    });
+
+    let h = "";
+    for(let i = 0; i < count; i++) {
+        // Если команда уже была в кэше - берем её, если нет - создаем новую заглушку
+        const teamName = editTeamsCache[i] ? editTeamsCache[i].name : `Команда ${i+1}`;
+        
+        h += `<input type="text" class="edit-team-input" data-key="${i}" value="${teamName}" placeholder="Название команды ${i+1}">`;
+    }
+    container.innerHTML = h;
+}
+
+async function saveTourneyChanges() {
+    const newName = document.getElementById('edit-t-name').value;
+    const newDate = document.getElementById('edit-t-expiry').value;
+    const newCount = parseInt(document.getElementById('edit-t-count').value);
+    
+    // Формируем новый объект команд
+    const newTeams = {};
+    const inputs = document.querySelectorAll('.edit-team-input');
+    
+    inputs.forEach(inp => {
+        const key = inp.dataset.key; // "0", "1", "2"...
+        const name = inp.value;
+        
+        if (editTeamsCache[key]) {
+            // Если команда существовала (например, индекс 0-7 при расширении с 8 до 16),
+            // мы сохраняем её игроков и обновляем имя
+            newTeams[key] = {
+                name: name,
+                players: editTeamsCache[key].players // ВАЖНО: сохраняем игроков!
+            };
+        } else {
+            // Если это новая команда (индекс 8-15), создаем пустые слоты
+            newTeams[key] = {
+                name: name,
+                players: Array(editPlayersCount).fill(null)
+            };
+        }
+    });
+// Если турнир уже был начат и мы меняем количество команд - сетка сломается.
+    // Поэтому, если количество изменилось, лучше сбросить статус на 'active' (набор),
+    // чтобы админ заново нажал "Старт" и сгенерировал правильную сетку.
+    const docRef = db.collection("tournaments").doc(currentTid);
+    const oldData = (await docRef.get()).data();
+    const oldCount = Object.keys(oldData.teams).length;
+    
+    let updateData = {
+        name: newName,
+        expiryDate: newDate,
+        teams: newTeams
+    };
+
+    if (newCount !== oldCount) {
+        if(oldData.status === 'started') {
+            const confirmReset = confirm("Вы изменили количество команд в начатом турнире. Сетка будет сброшена, и турнир вернется в стадию набора. Продолжить?");
+            if(!confirmReset) return;
+            updateData.status = 'active'; // Сбрасываем статус
+            updateData.bracket = firebase.firestore.FieldValue.delete(); // Удаляем старую сетку
+        }
+    }
+
+    await docRef.update(updateData);
+    toggleEditTourney(false);
+}
+
+    function showMainList() {
+        document.querySelectorAll('.content > div').forEach(d => d.classList.add('hidden'));
+        document.getElementById('selection-section').classList.remove('hidden'); // Показываем секцию
+        
+        db.collection("tournaments").orderBy("createdAt", "desc").onSnapshot(snap => {
+            let h = "";
+            snap.forEach(doc => {
+                const t = doc.data();
+                h += `<div class="glass-panel tourney-item" onclick="openTourney('${doc.id}')">
+                    <div><h3>${t.name}</h3><small>До: ${t.expiryDate}</small></div>
+                    <div class="btn btn-blue">${t.status === 'started' ? 'Идет бой' : 'Набор'}</div>
+                </div>`;
+            });
+            document.getElementById('all-tournaments').innerHTML = h;
+        });
+    }
+
+
+    function renderTeams(t) {
+        let h = "";
+        Object.keys(t.teams).forEach(tk => {
+            h += `<div class="glass-panel"><h4>${t.teams[tk].name}</h4>`;
+            t.teams[tk].players.forEach((p, pi) => {
+                h += `<div class="player-slot ${p === myNickname ? 'my-slot' : ''}">
+                    <span onclick="adminPickPlayer('${tk}', ${pi}, '${p}')">${p || '---'}</span>
+                    <div>
+                        ${!p ? `<button class="btn btn-blue" style="padding:4px 8px" onclick="joinTeam('${tk}', ${pi})">Войти</button>` : ''}
+                        ${p === myNickname ? `<button class="btn btn-danger" style="padding:4px 8px" onclick="leaveTeam('${tk}', ${pi})">Выйти</button>` : ''}
+                    </div>
+                </div>`;
+            });
+            h += `</div>`;
+        });
+        document.getElementById('teams-list').innerHTML = h;
+    }
+
+function renderBracket(t) {
+    let h = ""; 
+    const b = t.bracket;
+    if (!b) return;
+
+    Object.keys(b).sort((a,b)=>a-b).forEach(r => {
+        h += `<div class="round"><h4>Раунд ${parseInt(r)+1}</h4>`;
+        b[r].forEach((m, mi) => {
+            // Если есть метка (например, "За 3 место"), выводим её красиво
+            const labelHtml = m.label ? `<div style="font-size:10px; text-transform:uppercase; letter-spacing:1px; margin-bottom:5px; opacity:0.5; text-align:center;">${m.label}</div>` : '';
+            
+            h += `
+            <div class="match">
+                ${labelHtml}
+                <div class="match-team ${m.win === 1 ? 'winner-cell' : ''}" onclick="setWinner(${r}, ${mi}, 1)">
+                    <span>${m.t1 || '???'}</span>
+                    <span style="font-size:10px;">${m.win === 1 ? '●' : ''}</span>
+                </div>
+                <div class="match-divider"></div>
+                <div class="match-team ${m.win === 2 ? 'winner-cell' : ''}" onclick="setWinner(${r}, ${mi}, 2)">
+                    <span>${m.t2 || '???'}</span>
+                    <span style="font-size:10px;">${m.win === 2 ? '●' : ''}</span>
+                </div>
+            </div>`;
+        });
+        h += `</div>`;
+    });
+    document.getElementById('bracket-view').innerHTML = h;
+}
+
+async function setWinner(r, mi, w) {
+    const docRef = db.collection("tournaments").doc(currentTid);
+    const t = (await docRef.get()).data();
+    
+    // Проверка прав
+    if (myEmail !== SUPER_ADMIN && t.admin !== myEmail) return;
+
+    const match = t.bracket[r][mi];
+    match.win = w; // 1 или 2
+    
+    const winnerName = (w === 1) ? match.t1 : match.t2;
+    const loserName = (w === 1) ? match.t2 : match.t1;
+
+    // Функция для обновления следующего матча
+    const advanceTeam = (code, teamName) => {
+        if (!code) return;
+        const [nextR, nextM, slot] = code.split('_').map(Number);
+        
+        if (t.bracket[nextR] && t.bracket[nextR][nextM]) {
+            if (slot === 1) t.bracket[nextR][nextM].t1 = teamName;
+            else t.bracket[nextR][nextM].t2 = teamName;
+            
+            // Если мы изменили участника, сбрасываем результат будущего матча, чтобы переиграть
+            t.bracket[nextR][nextM].win = null; 
+        }
+    };
+
+    // Двигаем победителя
+    if (match.winNext) advanceTeam(match.winNext, winnerName);
+    
+    // Двигаем проигравшего
+    if (match.loseNext) advanceTeam(match.loseNext, loserName);
+
+    await docRef.update({ bracket: t.bracket });
+}
+
+async function startTournament() {
+    const docRef = db.collection("tournaments").doc(currentTid);
+    const t = (await docRef.get()).data();
+    
+    // 1. Получаем список названий команд
+    const teamKeys = Object.keys(t.teams).sort((a,b) => a - b);
+    let names = teamKeys.map(k => t.teams[k].name);
+
+    // --- ДОБАВЛЯЕМ РАНДОМ (Алгоритм Тасования Фишера-Йетса) ---
+    for (let i = names.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [names[i], names[j]] = [names[j], names[i]];
+    }
+    // -------------------------------------------------------
+
+    const count = names.length;
+    let bracket = {};
+
+    if (count === 2) {
+        bracket = { 0: [{ t1: names[0], t2: names[1], win: null, label: "Гранд-Финал" }] };
+    } 
+    else if (count === 4) {
+        bracket = {
+            0: [
+                { t1: names[0], t2: names[1], win: null, label: "Полуфинал 1", winNext: "1_0_1", loseNext: "1_1_1" },
+                { t1: names[2], t2: names[3], win: null, label: "Полуфинал 2", winNext: "1_0_2", loseNext: "1_1_2" }
+            ],
+            1: [
+                { t1: "???", t2: "???", win: null, label: "Финал (1-2)" },
+                { t1: "???", t2: "???", win: null, label: "За 3-е место" }
+            ]
+        };
+    }
+    else if (count === 8) {
+        bracket = {
+            0: [ 
+                { t1: names[0], t2: names[1], win: null, label: "1/4 #1", winNext: "1_0_1", loseNext: "1_2_1" },
+                { t1: names[2], t2: names[3], win: null, label: "1/4 #2", winNext: "1_0_2", loseNext: "1_2_2" },
+                { t1: names[4], t2: names[5], win: null, label: "1/4 #3", winNext: "1_1_1", loseNext: "1_3_1" },
+                { t1: names[6], t2: names[7], win: null, label: "1/4 #4", winNext: "1_1_2", loseNext: "1_3_2" }
+            ],
+            1: [
+                { t1: "???", t2: "???", win: null, label: "Полуфинал (Верх)", winNext: "2_0_1", loseNext: "2_1_1" },
+                { t1: "???", t2: "???", win: null, label: "Полуфинал (Верх)", winNext: "2_0_2", loseNext: "2_1_2" },
+                { t1: "???", t2: "???", win: null, label: "За 5-8 (Низ)", winNext: "2_2_1", loseNext: "2_3_1" },
+                { t1: "???", t2: "???", win: null, label: "За 5-8 (Низ)", winNext: "2_2_2", loseNext: "2_3_2" }
+            ],
+            2: [
+                { t1: "???", t2: "???", win: null, label: "ФИНАЛ (1-2)" },
+                { t1: "???", t2: "???", win: null, label: "За 3-е место" },
+                { t1: "???", t2: "???", win: null, label: "За 5-е место" },
+                { t1: "???", t2: "???", win: null, label: "За 7-е место" }
+            ]
+        };
+    }
+    else if (count === 16) {
+        // --- 16 КОМАНД (Полное распределение мест) ---
+        // Раунд 0: 8 матчей (1/8 финала)
+        // Раунд 1: 8 матчей (4 в верхней сетке за 1-8, 4 в нижней за 9-16)
+        // Раунд 2: 8 матчей (Полуфиналы: за 1-4, за 5-8, за 9-12, за 13-16)
+        // Раунд 3: 8 матчей (Финалы за каждое конкретное место)
+        
+        bracket = {
+            0: [], 1: [], 2: [], 3: []
+        };
+
+        // Генерация Раунда 0 (1/8 финала)
+        for(let i=0; i<8; i++) {
+            bracket[0].push({
+                t1: names[i*2], t2: names[i*2+1], win: null, label: `1/8 #${i+1}`,
+                // Победители идут в матчи 0,1,2,3 следующего раунда. Проигравшие в 4,5,6,7.
+                winNext: `1_${Math.floor(i/2)}_` + (i%2===0 ? '1':'2'),
+                loseNext: `1_${Math.floor(i/2)+4}_` + (i%2===0 ? '1':'2')
+            });
+        }
+
+        // Генерация Раунда 1 (Четвертьфиналы сеток)
+        // Матчи 0-3: Борьба за 1-8 места. Матчи 4-7: Борьба за 9-16 места.
+        for(let i=0; i<8; i++) {
+            const isUpper = i < 4; 
+            bracket[1].push({
+                t1: "???", t2: "???", win: null, 
+                label: isUpper ? "1/4 (Верх)" : "1/4 (Низ)",
+                // Логика перехода в Раунд 2:
+                // Из 0-3: Победители -> 0-1 (за 1-4), Проигравшие -> 2-3 (за 5-8)
+                // Из 4-7: Победители -> 4-5 (за 9-12), Проигравшие -> 6-7 (за 13-16)
+                winNext:  `2_${ isUpper ? Math.floor(i/2) : Math.floor((i-4)/2)+4 }_` + (i%2===0 ? '1':'2'),
+                loseNext: `2_${ isUpper ? Math.floor(i/2)+2 : Math.floor((i-4)/2)+6 }_` + (i%2===0 ? '1':'2')
+            });
+        }
+
+        // Генерация Раунда 2 (Полуфиналы всех уровней)
+        const labels = ["За 1-4", "За 1-4", "За 5-8", "За 5-8", "За 9-12", "За 9-12", "За 13-16", "За 13-16"];
+        for(let i=0; i<8; i++) {
+            bracket[2].push({
+                t1: "???", t2: "???", win: null, label: labels[i],
+                // Победитель всегда идет в четный матч раунда 3 (0, 2, 4...), Проигравший в нечетный (1, 3, 5...)
+                // Пример: Матч 0 (за 1-4). Win->Финал(Матч0), Lose->3место(Матч1).
+                winNext:  `3_${i*2}_` + "1", // В финале слот не важен, пусть будет 1, второй придет из соседнего матча
+                loseNext: `3_${i*2+1}_` + "1"
+            });
+            // Небольшой хак: winNext у обоих полуфиналистов будет указывать на один и тот же матч? 
+            // Нет, надо исправить слоты.
+        }
+        
+        // *Исправление слотов для Раунда 2 вручную, чтобы точно работало:*
+        // Группа 1-4 (Матчи 0 и 1) -> Win в R3_M0 (1-2 место), Lose в R3_M1 (3-4 место)
+        bracket[2][0].winNext = "3_0_1"; bracket[2][0].loseNext = "3_1_1";
+        bracket[2][1].winNext = "3_0_2"; bracket[2][1].loseNext = "3_1_2";
+        
+        // Группа 5-8 (Матчи 2 и 3) -> Win в R3_M2 (5-6 место), Lose в R3_M3 (7-8 место)
+        bracket[2][2].winNext = "3_2_1"; bracket[2][2].loseNext = "3_3_1";
+        bracket[2][3].winNext = "3_2_2"; bracket[2][3].loseNext = "3_3_2";
+
+        // Группа 9-12 (Матчи 4 и 5) -> Win в R3_M4 (9-10 место), Lose в R3_M5 (11-12 место)
+        bracket[2][4].winNext = "3_4_1"; bracket[2][4].loseNext = "3_5_1";
+        bracket[2][5].winNext = "3_4_2"; bracket[2][5].loseNext = "3_5_2";
+
+        // Группа 13-16 (Матчи 6 и 7) -> Win в R3_M6 (13-14 место), Lose в R3_M7 (15-16 место)
+        bracket[2][6].winNext = "3_6_1"; bracket[2][6].loseNext = "3_7_1";
+        bracket[2][7].winNext = "3_6_2"; bracket[2][7].loseNext = "3_7_2";
+
+        // Генерация Раунда 3 (Финалы)
+        const finalLabels = [
+            "ФИНАЛ (1-2)", "За 3-е место", "За 5-е место", "За 7-е место",
+            "За 9-е место", "За 11-е место", "За 13-е место", "За 15-е место"
+        ];
+        for(let i=0; i<8; i++) {
+            bracket[3].push({ t1: "???", t2: "???", win: null, label: finalLabels[i] });
+        }
+    } 
+    else {
+        alert("Пожалуйста, выберите 2, 4, 8 или 16 команд.");
+        return;
+    }
+
+    await docRef.update({ status: 'started', bracket });
+}
+    async function joinTeam(tk, pi) {
+        const ref = db.collection("tournaments").doc(currentTid);
+        const ts = (await ref.get()).data().teams;
+        for(let k in ts) if(ts[k].players.includes(myNickname)) return alert("Вы уже в команде");
+        ts[tk].players[pi] = myNickname; await ref.update({ teams: ts });
+    }
+
+    async function leaveTeam(tk, pi) {
+        const ref = db.collection("tournaments").doc(currentTid);
+        const ts = (await ref.get()).data().teams;
+        ts[tk].players[pi] = null; await ref.update({ teams: ts });
+    }
+
+    async function deleteCurrentTourney() { if(confirm("Удалить турнир?")) { await db.collection("tournaments").doc(currentTid).delete(); showMainList(); } }
+
+    function toggleProfile(show) {
+        if(show) { document.getElementById('user-email-info').innerText = myEmail; document.getElementById('edit-nickname').value = myNickname; document.getElementById('profile-modal').classList.remove('hidden'); }
+        else document.getElementById('profile-modal').classList.add('hidden');
+    }
+
+    async function saveNickname() {
+        const n = document.getElementById('edit-nickname').value.trim();
+        if(n && n !== myNickname) { await db.collection("users").doc(auth.currentUser.uid).update({ nickname: n }); location.reload(); }
+        else toggleProfile(false);
+    }
+
+    async function showUserManagement() {
+        document.querySelectorAll('.content > div').forEach(d => d.classList.add('hidden'));
+        document.getElementById('user-management').classList.remove('hidden');
+        const snap = await db.collection("users").get();
+        let h = "";
+        snap.forEach(doc => {
+            const u = doc.data();
+            h += `<div class="player-slot"><span>${u.nickname} (${u.role})</span>
+                ${u.email !== SUPER_ADMIN ? `<button class="btn btn-main" onclick="updateRole('${doc.id}', '${u.role === 'admin' ? 'player' : 'admin'}')">Сменить роль</button>` : ''}
+            </div>`;
+        });
+        document.getElementById('users-list').innerHTML = h;
+    }
+
+function updateLeaderboard(t) {
+    const b = t.bracket;
+    const rounds = Object.keys(b).map(Number);
+    const lastRoundIdx = Math.max(...rounds);
+    const lastRound = b[lastRoundIdx];
+    
+    // Проверяем, завершены ли все матчи в последнем раунде
+    const isFinished = lastRound.every(m => m.win !== null);
+    if (!isFinished) return;
+
+    let results = [];
+
+    lastRound.forEach((m, i) => {
+        const winner = m.win === 1 ? m.t1 : m.t2;
+        const loser = m.win === 1 ? m.t2 : m.t1;
+
+        if (i === 0) { // Главный финал
+            results.push({ pos: 1, name: winner });
+            results.push({ pos: 2, name: loser });
+        } else {
+            // Рассчитываем места на основе индекса матча
+            // Матч 1: за 3-4 место, Матч 2: за 5-6 место и т.д.
+            const basePos = (i * 2) + 1;
+            results.push({ pos: basePos, name: winner });
+            results.push({ pos: basePos + 1, name: loser });
+        }
+    });
+
+    // Сортируем по позиции
+    results.sort((a, b) => a.pos - b.pos);
+
+    let h = `<table style="width:100%; text-align:left; border-collapse: collapse;">`;
+    results.forEach(res => {
+        const isMedal = res.pos <= 3;
+        h += `
+        <tr style="border-bottom: 1px solid rgba(255,255,255,0.1);">
+            <td style="padding:15px; font-weight:bold; color: ${isMedal ? 'var(--accent)' : 'white'}">
+                ${res.pos === 1 ? '🥇' : res.pos === 2 ? '🥈' : res.pos === 3 ? '🥉' : res.pos + ' место'}
+            </td>
+            <td style="padding:15px; opacity: 0.9;">${res.name}</td>
+        </tr>`;
+    });
+    h += `</table>`;
+
+    document.getElementById('leaderboard-content').innerHTML = h;
+    document.getElementById('final-results').classList.remove('hidden');
+}
+    async function updateRole(uid, role) { await db.collection("users").doc(uid).update({ role }); showUserManagement(); }
+
+    async function adminPickPlayer(tK, pI, pN) {
+        const doc = await db.collection("tournaments").doc(currentTid).get();
+        if(myEmail !== SUPER_ADMIN && doc.data().admin !== myEmail) return;
+        if(!movingPlayer && pN !== "null" && pN !== "---") {
+            movingPlayer = { tK, pI, name: pN };
+            alert("Игрок " + pN + " выбран. Кликните на пустой слот.");
+        } else if(movingPlayer) {
+            const teams = doc.data().teams;
+            teams[movingPlayer.tK].players[movingPlayer.pI] = null;
+            teams[tK].players[pI] = movingPlayer.name;
+            await db.collection("tournaments").doc(currentTid).update({ teams });
+            movingPlayer = null;
+        }
+    }
+</script>
+</body>
+</html>
